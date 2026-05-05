@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COSMIC HAND | Interactive 3D Experience</title>
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-purple: #bc13fe;
+            --neon-pink: #ff00ff;
+            --glass: rgba(255, 255, 255, 0.1);
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2rem;
+            box-sizing: border-box;
+        }
+
+        .glass-panel {
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            padding: 1.5rem;
+            pointer-events: auto;
+        }
+
+        #header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: auto; /* Enable clicks for buttons */
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            letter-spacing: 0.5rem;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 243, 255, 0.5);
+        }
+
+        #controls {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--neon-blue);
+            color: var(--neon-blue);
+            padding: 0.8rem 1.5rem;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            font-weight: bold;
+            letter-spacing: 0.1rem;
+            font-size: 0.8rem;
+        }
+
+        .btn:hover {
+            background: var(--neon-blue);
+            color: black;
+            box-shadow: 0 0 20px var(--neon-blue);
+        }
+
+        #webcam-preview {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            width: 200px;
+            height: 150px;
+            border-radius: 10px;
+            border: 2px solid var(--neon-purple);
+            overflow: hidden;
+            background: #111;
+            transform: scaleX(-1);
+            z-index: 20;
+        }
+
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        #overlay-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        #hud {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            width: 250px;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .stat-value {
+            color: var(--neon-blue);
+            font-weight: bold;
+        }
+
+        #start-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .start-btn {
+            font-size: 2rem;
+            padding: 1.5rem 4rem;
+            margin-top: 2rem;
+        }
+
+        #instructions {
+            margin-top: 2rem;
+            max-width: 600px;
+            color: #aaa;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .loading-bar {
+            width: 300px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            margin-top: 2rem;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        #loading-progress {
+            width: 0%;
+            height: 100%;
+            background: var(--neon-blue);
+            transition: width 0.3s ease;
+        }
+
+        .world-badge {
+            background: var(--neon-purple);
+            padding: 0.2rem 0.6rem;
+            border-radius: 20px;
+            font-size: 0.6rem;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <div id="start-screen">
+        <h1>COSMIC HAND</h1>
+        <div id="instructions">
+            Connect your webcam and use your RIGHT hand to control the universe.<br><br>
+            <b>MOVE:</b> XY Pos | <b>ZOOM:</b> Z Pos | <b>ROTATE:</b> Wrist Tilt<br>
+            <b>PINCH:</b> Explosion | <b>OPEN PALM:</b> Spawn Objects | <b>FIST:</b> Destroy<br>
+            <b>SWIPE:</b> Switch Worlds | <b>TWO FINGERS:</b> Portal
+        </div>
+        <div class="loading-bar"><div id="loading-progress"></div></div>
+        <button id="start-btn" class="btn start-btn" style="display:none">ENTER DIMENSION</button>
+        <div id="loading-text" style="margin-top: 10px; color: var(--neon-blue);">Initializing AI Engine...</div>
+    </div>
+
+    <div id="ui-layer">
+        <div id="header">
+            <h1>COSMIC HAND</h1>
+            <div id="controls">
+                <button id="switch-btn" class="btn">Next World</button>
+                <button id="fullscreen-btn" class="btn">Fullscreen</button>
+                <button id="camera-btn" class="btn">Hide Camera</button>
+            </div>
+        </div>
+
+        <div id="hud" class="glass-panel">
+            <div class="stat-row">
+                <span>ACTIVE WORLD</span>
+                <span id="world-name" class="world-badge">Solar System</span>
+            </div>
+            <div class="stat-row">
+                <span>HAND STATUS</span>
+                <span id="hand-status" class="stat-value">NOT DETECTED</span>
+            </div>
+            <div class="stat-row">
+                <span>GESTURE</span>
+                <span id="active-gesture" class="stat-value">NONE</span>
+            </div>
+            <div class="stat-row">
+                <span>OBJECTS</span>
+                <span id="object-count" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+                <span>DEPTH</span>
+                <span id="depth-val" class="stat-value">0.50</span>
+            </div>
+            <div class="stat-row">
+                <span>ROTATION</span>
+                <span id="rot-val" class="stat-value">0°</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="webcam-preview">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="overlay-canvas"></canvas>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0";
+
+const STATE = {
+    handDetected: false,
+    gesture: "NONE",
+    objectCount: 0,
+    handPos: new THREE.Vector3(),
+    handRot: 0,
+    handDepth: 0.5,
+    screenShake: 0,
+    timeScale: 1
+};
+
+const WORLDS = [
+    "SOLAR SYSTEM",
+    "BLACK HOLE",
+    "CYBERPUNK CITY",
+    "PARTICLE DIMENSION",
+    "UNDERWATER WORLD",
+    "FANTASY REALM"
+];
+
+const video = document.getElementById("video");
+const startBtn = document.getElementById("start-btn");
+const startScreen = document.getElementById("start-screen");
+const loadingText = document.getElementById("loading-text");
+const loadingProgress = document.getElementById("loading-progress");
+
+class App {
+    constructor() {
+        this.lastFrameTime = 0;
+        this.lastGestureTime = 0;
+
+        this.initThree();
+        this.initMediaPipe();
+        this.initEvents();
+        this.animate();
+    }
+
+    async initMediaPipe() {
+        try {
+            const vision = await FilesetResolver.forVisionTasks(
+                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm"
+            );
+
+            this.handLandmarker = await HandLandmarker.createFromOptions(
+                vision,
+                {
+                    baseOptions: {
+                        modelAssetPath:
+                            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+                        delegate: "CPU" // CPU is more compatible
+                    },
+                    runningMode: "VIDEO",
+                    numHands: 2
+                }
+            );
+
+            this.handHistory = [];
+            this.gestureBuffer = { type: 'NONE', count: 0 };
+
+            loadingProgress.style.width = "100%";
+            loadingText.innerText = "Reality Synchronized";
+            startBtn.style.display = "block";
+        } catch (err) {
+            console.error(err);
+            loadingText.innerText = "Failed to load hand tracking";
+        }
+    }
+
+    initAudio() {
+        this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(55, this.audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.05, this.audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start();
+    }
+
+    playEffectSound(freq, type, duration) {
+        if (!this.audioCtx) return;
+        if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq / 2, this.audioCtx.currentTime + duration);
+        gain.gain.setValueAtTime(0.1, this.audioCtx.currentTime);
+        gain.gain.linearRampToValueAtTime(0, this.audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start();
+        osc.stop(this.audioCtx.currentTime + duration);
+    }
+
+    initThree() {
+        this.scene = new THREE.Scene();
+
+        this.camera = new THREE.PerspectiveCamera(
+            75,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+
+        this.renderer = new THREE.WebGLRenderer({
+            antialias: true
+        });
+
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        document
+            .getElementById("canvas-container")
+            .appendChild(this.renderer.domElement);
+
+        const renderPass = new RenderPass(this.scene, this.camera);
+
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            1.5,
+            0.4,
+            0.85
+        );
+
+        this.composer = new EffectComposer(this.renderer);
+        this.composer.addPass(renderPass);
+        this.composer.addPass(bloomPass);
+        this.composer.addPass(new OutputPass());
+
+        this.camera.position.z = 10;
+
+        const ambient = new THREE.AmbientLight(0xffffff, 1);
+        this.scene.add(ambient);
+
+        const point = new THREE.PointLight(0x00f3ff, 5);
+        point.position.set(5, 5, 5);
+        this.scene.add(point);
+
+        this.worldManager = new WorldManager(this.scene);
+    }
+
+    initEvents() {
+        startBtn.addEventListener("click", async () => {
+            startScreen.style.display = "none";
+            this.initAudio();
+            await this.startCamera();
+        });
+
+        const switchBtn = document.getElementById("switch-btn");
+        if (switchBtn) {
+            switchBtn.addEventListener("click", () => {
+                if (this.worldManager) {
+                    this.worldManager.nextWorld();
+                    this.playEffectSound(440, 'sine', 0.5);
+                }
+            });
+        }
+
+        const fsBtn = document.getElementById("fullscreen-btn");
+        if (fsBtn) {
+            fsBtn.addEventListener("click", () => {
+                if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+                else document.exitFullscreen();
+            });
+        }
+
+        const camBtn = document.getElementById("camera-btn");
+        if (camBtn) {
+            camBtn.addEventListener("click", () => {
+                const preview = document.getElementById("webcam-preview");
+                if (preview.style.display === "none") {
+                    preview.style.display = "block";
+                    camBtn.innerText = "Hide Camera";
+                } else {
+                    preview.style.display = "none";
+                    camBtn.innerText = "Show Camera";
+                }
+            });
+        }
+
+        window.addEventListener("resize", () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+            this.composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Global audio resume
+        document.body.addEventListener("click", () => {
+            if (this.audioCtx && this.audioCtx.state === 'suspended') this.audioCtx.resume();
+        }, { once: false });
+    }
+
+    async startCamera() {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 480 }
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        // Prepare overlay canvas
+        const overlay = document.getElementById("overlay-canvas");
+        overlay.width = 200;
+        overlay.height = 150;
+        this.ctx = overlay.getContext("2d");
+        this.detectHands();
+    }
+
+    async detectHands() {
+        try {
+            const now = performance.now();
+            if (now - this.lastFrameTime < 16) {
+                requestAnimationFrame(() => this.detectHands());
+                return;
+            }
+            this.lastFrameTime = now;
+
+            if (this.handLandmarker && video.readyState >= 2) {
+                const results = this.handLandmarker.detectForVideo(video, now);
+                this.processResults(results);
+            }
+        } catch (err) {
+            console.error("Detection Error:", err);
+        }
+        requestAnimationFrame(() => this.detectHands());
+    }
+
+    processResults(results) {
+        try {
+            const handStatus = document.getElementById("hand-status");
+            const rawCount = (results && results.landmarks) ? results.landmarks.length : 0;
+            document.getElementById("object-count").innerText = rawCount;
+            
+            if (this.ctx) this.ctx.clearRect(0, 0, 200, 150);
+
+            if (rawCount > 0) {
+                this.drawLandmarks(results.landmarks);
+                const landmarks = this.smoothLandmarks(results.landmarks[0]);
+                
+                if (!landmarks || landmarks.length < 21) return;
+
+                STATE.handDetected = true;
+                
+                let label = "HAND";
+                if (results.handedness && results.handedness[0] && results.handedness[0][0]) {
+                    const cat = results.handedness[0][0];
+                    label = cat.categoryName || cat.label || "HAND";
+                }
+                
+                handStatus.innerText = label.toUpperCase() + " TRACKED";
+                handStatus.style.color = label.toLowerCase().includes("right") ? "var(--neon-blue)" : "var(--neon-purple)";
+
+                this.updateHandData(landmarks);
+                this.detectGestures(landmarks);
+            } else {
+                this.resetHandState();
+            }
+        } catch (err) {
+            console.error("Process Results Error:", err);
+        }
+    }
+
+    drawLandmarks(allLandmarks) {
+        this.ctx.fillStyle = "#00f3ff";
+        this.ctx.strokeStyle = "white";
+        this.ctx.lineWidth = 1;
+
+        allLandmarks.forEach(landmarks => {
+            landmarks.forEach(point => {
+                const px = point.x * 200;
+                const py = point.y * 150;
+                this.ctx.beginPath();
+                this.ctx.arc(px, py, 2, 0, Math.PI * 2);
+                this.ctx.fill();
+            });
+        });
+    }
+
+    smoothLandmarks(landmarks) {
+        if (!landmarks || landmarks.length < 21) return landmarks;
+        this.handHistory.push(JSON.parse(JSON.stringify(landmarks)));
+        if (this.handHistory.length > 5) this.handHistory.shift();
+        
+        const smoothed = landmarks.map((_, i) => {
+            const sum = { x: 0, y: 0, z: 0 };
+            let count = 0;
+            this.handHistory.forEach(h => {
+                if (h[i]) {
+                    sum.x += h[i].x;
+                    sum.y += h[i].y;
+                    sum.z += h[i].z;
+                    count++;
+                }
+            });
+            return {
+                x: sum.x / count,
+                y: sum.y / count,
+                z: sum.z / count
+            };
+        });
+        return smoothed;
+    }
+
+    resetHandState() {
+        STATE.handDetected = false;
+        STATE.gesture = "NONE";
+
+        document.getElementById(
+            "hand-status"
+        ).innerText = "NOT DETECTED";
+
+        document.getElementById(
+            "active-gesture"
+        ).innerText = "NONE";
+    }
+
+    updateHandData(landmarks) {
+        const x = (landmarks[0].x - 0.5) * 15;
+        const y = -(landmarks[0].y - 0.5) * 10;
+        
+        // Calculate hand size on screen as a depth proxy (Wrist to Middle MCP)
+        const handSize = Math.sqrt(
+            (landmarks[0].x - landmarks[9].x) ** 2 + 
+            (landmarks[0].y - landmarks[9].y) ** 2
+        );
+        
+        // Normalized hand size (0.1 small, 0.4 large)
+        // We'll map this to 0 (far) and 1 (near)
+        const normDepth = THREE.MathUtils.clamp((handSize - 0.1) / 0.3, 0, 1);
+        STATE.handDepth = normDepth;
+        document.getElementById("depth-val").innerText = normDepth.toFixed(2);
+
+        const rawX = landmarks[0].x;
+        const rawPrevX = this.lastRawX || rawX;
+        const rawVel = rawX - rawPrevX;
+        this.lastRawX = rawX;
+
+        // Use landmarks[0].z (wrist) for the Z position in the vector
+        const handZ = landmarks[0].z * 10; 
+        STATE.handPos.lerp(new THREE.Vector3(x, y, handZ), 0.2);
+
+        // Ultra-sensitive swipe using RAW landmark data
+        if (Math.abs(rawVel) > 0.05 && Date.now() - (this.lastSwipe || 0) > 800) {
+            this.lastSwipe = Date.now();
+            if (this.worldManager) {
+                this.worldManager.nextWorld();
+                this.playEffectSound(440, 'sine', 0.5);
+            }
+        }
+
+        // Improved Rotation Mapping (Roll)
+        // Use landmarks 5 (Index MCP) and 17 (Pinky MCP)
+        const p1 = landmarks[5];
+        const p2 = landmarks[17];
+        
+        let dx = p2.x - p1.x;
+        let dy = p2.y - p1.y;
+        
+        // Handle Handedness: If it's the Right hand (in mirrored view, thumb is left), 
+        // dx is positive for a flat hand. If Left hand, dx is negative.
+        // We want 0 rotation to be "flat".
+        let rot = Math.atan2(dy, dx);
+        
+        // If it's the Left hand (mirrored), the vector is naturally flipped 180 deg
+        if (dx < 0) {
+            rot += Math.PI;
+            if (rot > Math.PI) rot -= Math.PI * 2;
+        }
+
+        const targetRot = -rot; 
+        STATE.handRot = THREE.MathUtils.lerp(STATE.handRot || 0, targetRot, 0.3); // Increased responsiveness
+
+        // Update HUD stats
+        const rotDeg = (STATE.handRot * (180 / Math.PI)).toFixed(0);
+        const rotEl = document.getElementById("rot-val");
+        if (rotEl) rotEl.innerText = rotDeg + "°";
+    }
+
+    detectGestures(landmarks) {
+        try {
+            if (!landmarks || landmarks.length < 21) return;
+            const d = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+            
+            const palmSize = d(landmarks[0], landmarks[9]);
+            if (palmSize === 0) return;
+
+            const isPinch = d(landmarks[4], landmarks[8]) < palmSize * 0.4;
+            const isFist = d(landmarks[8], landmarks[5]) < palmSize * 0.5 && d(landmarks[12], landmarks[9]) < palmSize * 0.5;
+            const isOpen = d(landmarks[8], landmarks[5]) > palmSize * 1.2 && d(landmarks[12], landmarks[9]) > palmSize * 1.2;
+            
+            // Refined Two Fingers: Index and Middle extended, Ring and Pinky curled
+            const isTwo = d(landmarks[8], landmarks[5]) > palmSize * 1.2 && 
+                          d(landmarks[12], landmarks[9]) > palmSize * 1.2 &&
+                          d(landmarks[16], landmarks[13]) < palmSize * 0.5 &&
+                          d(landmarks[20], landmarks[17]) < palmSize * 0.5;
+
+            let detected = "NONE";
+            if (isPinch) {
+                if (STATE.gesture !== "PINCH") this.playEffectSound(880, 'square', 0.1);
+                detected = "PINCH";
+            } else if (isFist) {
+                if (STATE.gesture !== "FIST") this.playEffectSound(110, 'sawtooth', 0.2);
+                detected = "FIST";
+            } else if (isTwo) {
+                if (STATE.gesture !== "TWO FINGERS") {
+                    if (this.worldManager) this.worldManager.spawnPortal(STATE.handPos);
+                    this.playEffectSound(660, 'sine', 0.3);
+                }
+                detected = "TWO FINGERS";
+            } else if (isOpen) {
+                if (STATE.gesture !== "OPEN PALM") this.playEffectSound(660, 'sine', 0.1);
+                detected = "OPEN PALM";
+            }
+
+            STATE.gesture = detected;
+            document.getElementById("active-gesture").innerText = STATE.gesture;
+            
+            if (STATE.gesture === "PINCH") this.worldManager.triggerExplosion(STATE.handPos);
+        } catch (e) {
+            console.error("Gesture Error:", e);
+        }
+    }
+
+    animate() {
+        requestAnimationFrame(() => this.animate());
+
+        const time = performance.now() * 0.001;
+
+        if (this.worldManager) {
+            this.worldManager.update(time, STATE, this.camera);
+        }
+
+        // Screen Shake effect
+        if (STATE.screenShake > 0) {
+            this.camera.position.x += (Math.random() - 0.5) * STATE.screenShake;
+            this.camera.position.y += (Math.random() - 0.5) * STATE.screenShake;
+            STATE.screenShake *= 0.9; // Decay
+        }
+
+        this.composer.render();
+    }
+}
+
+class WorldManager {
+    constructor(scene) {
+        this.scene = scene;
+        this.worlds = [];
+        this.currentIdx = 0;
+
+        this.initWorlds();
+    }
+
+    initWorlds() {
+        for (let i = 0; i < 6; i++) {
+            const group = new THREE.Group();
+            group.visible = i === 0;
+            this.scene.add(group);
+            this.worlds.push(group);
+        }
+
+        this.createSolar(this.worlds[0]);
+        this.createBlackHole(this.worlds[1]);
+        this.createCyber(this.worlds[2]);
+        this.createParticles(this.worlds[3]);
+        this.createWater(this.worlds[4]);
+        this.createFantasy(this.worlds[5]);
+        
+        this.initParticles();
+    }
+
+    createSolar(group) {
+        const sun = new THREE.Mesh(
+            new THREE.SphereGeometry(1.5, 32, 32),
+            new THREE.MeshStandardMaterial({
+                color: 0xffcc00,
+                emissive: 0xff9900,
+                emissiveIntensity: 2
+            })
+        );
+
+        group.add(sun);
+
+        for (let i = 0; i < 8; i++) {
+            const planet =
+                new THREE.Mesh(
+                    new THREE.SphereGeometry(
+                        0.3
+                    ),
+                    new THREE.MeshStandardMaterial({
+                        color:
+                            Math.random() *
+                            0xffffff
+                    })
+                );
+
+            planet.position.x =
+                3 + i * 1.2;
+
+            group.add(planet);
+        }
+    }
+
+    createBlackHole(group) {
+        const hole = new THREE.Mesh(
+            new THREE.TorusGeometry(
+                4,
+                0.5,
+                16,
+                100
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0xff5500,
+                emissive: 0xff2200
+            })
+        );
+
+        hole.rotation.x =
+            Math.PI / 2;
+
+        group.add(hole);
+    }
+
+    createCyber(group) {
+        for (let i = 0; i < 100; i++) {
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(
+                    1,
+                    Math.random() * 8,
+                    1
+                ),
+                new THREE.MeshStandardMaterial({
+                    color: 0x00f3ff,
+                    emissive: 0x00f3ff
+                })
+            );
+
+            box.position.set(
+                (Math.random() - 0.5) *
+                    40,
+                0,
+                (Math.random() - 0.5) *
+                    40
+            );
+
+            group.add(box);
+        }
+    }
+
+    createParticles(group) {
+        const geo =
+            new THREE.BufferGeometry();
+
+        const count = 5000;
+        const positions =
+            new Float32Array(
+                count * 3
+            );
+
+        for (
+            let i = 0;
+            i < count * 3;
+            i++
+        ) {
+            positions[i] =
+                (Math.random() - 0.5) *
+                30;
+        }
+
+        geo.setAttribute(
+            "position",
+            new THREE.BufferAttribute(
+                positions,
+                3
+            )
+        );
+
+        const points =
+            new THREE.Points(
+                geo,
+                new THREE.PointsMaterial({
+                    color: 0xbc13fe,
+                    size: 0.05
+                })
+            );
+
+        group.add(points);
+    }
+
+    createWater(group) {
+        for (let i = 0; i < 100; i++) {
+            const bubble =
+                new THREE.Mesh(
+                    new THREE.SphereGeometry(
+                        0.1
+                    ),
+                    new THREE.MeshStandardMaterial({
+                        color: 0xffffff,
+                        transparent: true,
+                        opacity: 0.5
+                    })
+                );
+
+            bubble.position.set(
+                (Math.random() - 0.5) *
+                    20,
+                (Math.random() - 0.5) *
+                    20,
+                (Math.random() - 0.5) *
+                    20
+            );
+
+            group.add(bubble);
+        }
+    }
+
+    createFantasy(group) {
+        for (let i = 0; i < 30; i++) {
+            const crystal =
+                new THREE.Mesh(
+                    new THREE.OctahedronGeometry(
+                        0.5
+                    ),
+                    new THREE.MeshStandardMaterial({
+                        color: 0xff00ff,
+                        emissive: 0xff00ff
+                    })
+                );
+
+            crystal.position.set(
+                (Math.random() - 0.5) *
+                    20,
+                (Math.random() - 0.5) *
+                    20,
+                (Math.random() - 0.5) *
+                    20
+            );
+
+            group.add(crystal);
+        }
+    }
+
+    spawnPortal(position) {
+        const portal = new THREE.Mesh(
+            new THREE.TorusGeometry(0.5, 0.1, 16, 50),
+            new THREE.MeshStandardMaterial({
+                color: 0x00f3ff,
+                emissive: 0x00f3ff,
+                emissiveIntensity: 2,
+                transparent: true,
+                opacity: 1
+            })
+        );
+
+        portal.position.copy(position);
+        this.scene.add(portal);
+        this.portals = this.portals || [];
+        this.portals.push(portal);
+    }
+
+    nextWorld() {
+        if (!this.worlds || this.worlds.length === 0) return;
+        this.worlds[this.currentIdx].visible = false;
+        this.currentIdx = (this.currentIdx + 1) % this.worlds.length;
+        this.worlds[this.currentIdx].visible = true;
+        
+        const worldName = document.getElementById("world-name");
+        if (worldName) worldName.innerText = WORLDS[this.currentIdx];
+        
+        // Visual feedback flash
+        STATE.screenShake = 0.5;
+    }
+
+    update(time, state, camera) {
+        const current = this.worlds[this.currentIdx];
+
+        // Explosion particles update
+        if (this.explosionParticles && this.explosionParticles.material.opacity > 0) {
+            const p = this.explosionParticles.geometry.attributes.position.array;
+            for (let i=0; i<p.length; i+=3) { 
+                p[i]+=this.explosionVel[i]*state.timeScale; 
+                p[i+1]+=this.explosionVel[i+1]*state.timeScale; 
+                p[i+2]+=this.explosionVel[i+2]*state.timeScale; 
+            }
+            this.explosionParticles.geometry.attributes.position.needsUpdate = true;
+            this.explosionParticles.material.opacity *= 0.95;
+        }
+
+        // Environment follows hand movement and tilt
+        current.rotation.y = THREE.MathUtils.lerp(current.rotation.y, -state.handPos.x * 0.2, 0.1);
+        current.rotation.z = THREE.MathUtils.lerp(current.rotation.z, state.handRot, 0.1);
+
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, state.handPos.x * 0.5, 0.1);
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, state.handPos.y * 0.5, 0.1);
+        
+        // HandDepth 1.0 (near/large) -> Camera Z 5 (Zoom In)
+        // HandDepth 0.0 (far/small) -> Camera Z 35 (Zoom Out)
+        const targetZ = 35 - (state.handDepth * 30);
+        camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetZ, 0.1);
+        
+        camera.lookAt(0, 0, 0);
+
+        if (state.handDetected) {
+            if (state.gesture === 'PINCH') {
+                this.triggerExplosion(state.handPos);
+                state.timeScale = 0.2;
+            } else if (state.gesture === 'OPEN PALM') {
+                this.spawnObject(state.handPos);
+                state.timeScale = 1.0;
+            } else if (state.gesture === 'FIST') {
+                this.destroyNearby(state.handPos);
+                state.timeScale = 1.5;
+            } else {
+                state.timeScale = THREE.MathUtils.lerp(state.timeScale, 1.0, 0.05);
+            }
+        }
+
+        // Portals update
+        if (this.portals) {
+            for (let i=this.portals.length-1; i>=0; i--) {
+                this.portals[i].scale.addScalar(0.1*state.timeScale); 
+                this.portals[i].material.opacity *= 0.95;
+                if (this.portals[i].material.opacity < 0.01) { 
+                    this.scene.remove(this.portals[i]); 
+                    this.portals.splice(i,1); 
+                }
+            }
+        }
+
+        // World animations
+        switch(this.currentIdx) {
+            case 0: current.children.forEach((c,i) => { if (i>0) c.rotation.y += 0.01*state.timeScale*(i+1); }); break;
+            case 1: current.children[0].rotation.z += 0.02*state.timeScale; break;
+            case 2: current.children.forEach(c => { if(c.isMesh) c.rotation.y += 0.01*state.timeScale; }); break;
+            case 3: current.children[0].rotation.y += 0.005*state.timeScale; break;
+            case 4: current.children.forEach(c => { c.position.y += Math.sin(time+c.position.x)*0.01*state.timeScale; }); break;
+            case 5: current.children.forEach(c => { if (c.isMesh) c.rotation.y += 0.01*state.timeScale; }); break;
+        }
+    }
+
+    spawnObject(pos) {
+        if (Date.now() - (this.lastS || 0) < 300) return;
+        this.lastS = Date.now();
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3), new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x00ff00, emissiveIntensity: 2 }));
+        m.position.copy(pos);
+        this.worlds[this.currentIdx].add(m);
+        STATE.objectCount++;
+        document.getElementById('object-count').innerText = STATE.objectCount;
+    }
+
+    destroyNearby(pos) {
+        const g = this.worlds[this.currentIdx];
+        const rem = [];
+        g.children.forEach(c => {
+            if (c.isMesh && c.position.distanceTo(pos) < 2 && c.geometry.type !== 'SphereGeometry') rem.push(c);
+        });
+        rem.forEach(r => {
+            g.remove(r);
+            STATE.objectCount--;
+        });
+        document.getElementById('object-count').innerText = Math.max(0, STATE.objectCount);
+        if (rem.length > 0) STATE.screenShake = 0.2;
+    }
+
+    initParticles() {
+        const count = 2000; 
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(count*3); 
+        const vel = new Float32Array(count*3);
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        this.explosionParticles = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.1, color: 0xff00ff, transparent: true, opacity: 0 }));
+        this.explosionVel = vel; 
+        this.scene.add(this.explosionParticles);
+    }
+
+    triggerExplosion(pos) {
+        const p = this.explosionParticles.geometry.attributes.position.array;
+        for (let i=0; i<p.length; i+=3) {
+            p[i]=pos.x; p[i+1]=pos.y; p[i+2]=pos.z;
+            this.explosionVel[i]=(Math.random()-0.5)*0.5;
+            this.explosionVel[i+1]=(Math.random()-0.5)*0.5;
+            this.explosionVel[i+2]=(Math.random()-0.5)*0.5;
+        }
+        this.explosionParticles.geometry.attributes.position.needsUpdate = true;
+        this.explosionParticles.material.opacity = 1; 
+        STATE.screenShake = 0.3;
+    }
+}
+
+new App();
+</script></body>
+</html>
